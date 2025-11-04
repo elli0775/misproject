@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #800020 0%, #B8860B 100%);
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            color: #FFD700;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .game-container {
+            background: rgba(128, 0, 32, 0.8);
+            border: 3px solid #FFD700;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+
+        canvas {
+            display: block;
+            border: 2px solid #FFD700;
+            background-color: #400010;
+        }
+
+        .controls {
+            margin-top: 15px;
+            text-align: center;
+            font-size: 1.1rem;
+        }
+
+        .move-counter {
+            background: rgba(128, 0, 32, 0.8);
+            color: #FFD700;
+            padding: 10px 20px;
+            border: 2px solid #FFD700;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            font-weight: bold;
+            display: inline-block;
+        }
+
+        .win-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(128, 0, 32, 0.95);
+            color: #FFD700;
+            padding: 30px;
+            border: 3px solid #FFD700;
+            border-radius: 15px;
+            font-size: 24px;
+            font-weight: bold;
+            display: none;
+            z-index: 100;
+            text-align: center;
+        }
+
+        .restart-btn {
+            background: #FFD700;
+            color: #800020;
+            border: none;
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 15px;
+            transition: all 0.3s ease;
+        }
+
+        .restart-btn:hover {
+            background: #FFA500;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <h1>Maroon & Gold Maze</h1>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+        <div class="win-message" id="winMessage">
+            Congratulations! You found the treasure!
+            <br>
+            <button class="restart-btn" onclick="restartGame()">Play Again</button>
+        </div>
+    </div>
+    <div class="controls">
+        <div class="move-counter" id="moveCounter">Moves: 0</div>
+        <p>Use WASD keys to navigate through the maze</p>
+        <p>Find the golden treasure! Challenge yourself to solve it with fewer moves!</p>
+        <p><strong>Warning:</strong> This maze has many dead ends and false paths!</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const winMessage = document.getElementById('winMessage');
+        const moveCounter = document.getElementById('moveCounter');
+
+        // Game settings
+        const CELL_SIZE = 20;
+        const COLS = canvas.width / CELL_SIZE;
+        const ROWS = canvas.height / CELL_SIZE;
+
+        // Player object
+        const player = {
+            x: 1,
+            y: 1,
+            color: '#FFD700',
+            moves: 0
+        };
+
+        // Goal (treasure)
+        const treasure = {
+            x: COLS - 2,
+            y: ROWS - 2,
+            color: '#FFD700'
+        };
+
+        // Challenging maze layout with multiple dead ends and complex routing (1 = wall, 0 = path)
+        const maze = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,1],
+            [1,0,1,0,1,0,1,1,1,0,1,0,1,1,1,0,1,0,1,1,1,0,1,0,1,1,1,1,0,1],
+            [1,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,1,0,1],
+            [1,0,1,1,1,1,1,0,1,1,1,1,1,0,1,1,1,1,1,0,1,1,1,1,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,0,1,1,1,1,1,0,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+        ];
+
+        // Check if a position is valid (not a wall)
+        function isValidPosition(x, y) {
+            if (x < 0 || x >= COLS || y < 0 || y >= ROWS) {
+                return false;
+            }
+            return maze[y][x] === 0;
+        }
+
+        // Move player
+        function movePlayer(dx, dy) {
+            const newX = player.x + dx;
+            const newY = player.y + dy;
+            
+            if (isValidPosition(newX, newY)) {
+                player.x = newX;
+                player.y = newY;
+                player.moves++;
+                
+                // Update move counter display
+                moveCounter.textContent = `Moves: ${player.moves}`;
+                
+                // Check if player reached the treasure
+                if (player.x === treasure.x && player.y === treasure.y) {
+                    winMessage.style.display = 'block';
+                    // Update win message with move count
+                    const winText = document.querySelector('#winMessage');
+                    winText.innerHTML = `Congratulations! You found the treasure!<br>Moves taken: ${player.moves}<br><button class="restart-btn" onclick="restartGame()">Play Again</button>`;
+                }
+            }
+        }
+
+        // Draw the maze
+        function drawMaze() {
+            // Background
+            ctx.fillStyle = '#400010';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw walls and paths
+            for (let y = 0; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    if (maze[y][x] === 1) {
+                        // Draw wall
+                        ctx.fillStyle = '#800020';
+                        ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                        
+                        // Add border to walls
+                        ctx.strokeStyle = '#FFD700';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    } else {
+                        // Draw path (slightly lighter)
+                        ctx.fillStyle = '#600020';
+                        ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    }
+                }
+            }
+        }
+
+        // Draw the player
+        function drawPlayer() {
+            const centerX = player.x * CELL_SIZE + CELL_SIZE / 2;
+            const centerY = player.y * CELL_SIZE + CELL_SIZE / 2;
+            const radius = CELL_SIZE / 2 - 2;
+            
+            // Draw player as a golden circle
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+            ctx.fillStyle = player.color;
+            ctx.fill();
+            ctx.strokeStyle = '#800020';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // Draw the treasure
+        function drawTreasure() {
+            const centerX = treasure.x * CELL_SIZE + CELL_SIZE / 2;
+            const centerY = treasure.y * CELL_SIZE + CELL_SIZE / 2;
+            const size = CELL_SIZE - 4;
+            
+            // Draw treasure as a golden star
+            ctx.fillStyle = treasure.color;
+            ctx.strokeStyle = '#800020';
+            ctx.lineWidth = 2;
+            
+            // Draw a simple diamond/star shape
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY - size/2);
+            ctx.lineTo(centerX + size/2, centerY);
+            ctx.lineTo(centerX, centerY + size/2);
+            ctx.lineTo(centerX - size/2, centerY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        }
+
+        // Handle keyboard input
+        document.addEventListener('keydown', (e) => {
+            switch(e.key.toLowerCase()) {
+                case 'w':
+                    movePlayer(0, -1);
+                    break;
+                case 's':
+                    movePlayer(0, 1);
+                    break;
+                case 'a':
+                    movePlayer(-1, 0);
+                    break;
+                case 'd':
+                    movePlayer(1, 0);
+                    break;
+            }
+        });
+
+        // Game loop
+        function gameLoop() {
+            drawMaze();
+            drawTreasure();
+            drawPlayer();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Restart game
+        function restartGame() {
+            player.x = 1;
+            player.y = 1;
+            player.moves = 0;
+            moveCounter.textContent = 'Moves: 0';
+            winMessage.style.display = 'none';
+        }
+
+        // Start the game
+        gameLoop();
+    </script>
+</body>
+</html>
