@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Balloon Maze Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #000000;
+            color: white;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        h1 {
+            margin-bottom: 20px;
+            color: #4CAF50;
+        }
+
+        .game-container {
+            position: relative;
+            border: 3px solid #4CAF50;
+            background-color: #2a2a2a;
+        }
+
+        canvas {
+            display: block;
+            background-color: #333;
+        }
+
+        .controls {
+            margin-top: 20px;
+            text-align: center;
+            color: #ccc;
+        }
+
+        .win-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(76, 175, 80, 0.9);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            font-size: 24px;
+            font-weight: bold;
+            display: none;
+            z-index: 100;
+        }
+
+
+        .restart-btn {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        .restart-btn:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <h1>Balloon Maze Game</h1>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+        <div class="win-message" id="winMessage">
+            Congratulations! You completed the maze!
+            <br>
+            <button class="restart-btn" onclick="restartGame()">Play Again</button>
+        </div>
+    </div>
+    <div class="controls">
+        <p>Use WASD keys to move the player (red square)</p>
+        <p>Navigate through the maze to reach the red goal! You can't move through walls.</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const winMessage = document.getElementById('winMessage');
+
+        // Game settings
+        const CELL_SIZE = 20;
+        const COLS = canvas.width / CELL_SIZE;
+        const ROWS = canvas.height / CELL_SIZE;
+        const PATH_WIDTH = 3; // Paths are 3 times wider than the goal
+        const PLAYER_SPEED = 1.5; // Pixels per frame
+
+        // Player object
+        const player = {
+            x: 1, // Grid position
+            y: 1, // Grid position
+            size: CELL_SIZE - 2,
+            color: '#FF6B6B'
+        };
+
+        // Goal position - placed at top center
+        const goal = {
+            x: COLS - 2, // Grid position
+            y: 1, // Grid position
+            size: CELL_SIZE - 2,
+            color: '#f44336'
+        };
+
+        // Game state
+        let gameOver = false;
+
+        // Simple maze with one solution (1 = wall, 0 = path)
+        const maze = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1]
+        ];
+
+        // Check if a grid position is valid (not a wall)
+        function isValidPosition(x, y) {
+            if (x < 0 || x >= COLS || y < 0 || y >= ROWS) {
+                return false;
+            }
+            return maze[y][x] === 0;
+        }
+
+        // Move player (like Snake - discrete grid movement)
+        function movePlayer(dx, dy) {
+            if (gameOver) return; // Don't allow movement if game is over
+            
+            const newX = player.x + dx;
+            const newY = player.y + dy;
+            
+            // Only move if the new position is valid (not a wall)
+            if (isValidPosition(newX, newY)) {
+                player.x = newX;
+                player.y = newY;
+                
+                // Check if player reached the goal
+                if (player.x === goal.x && player.y === goal.y) {
+                    winMessage.style.display = 'block';
+                }
+            }
+            // If it's a wall, just don't move (no game over)
+        }
+
+        // Draw the maze
+        function drawMaze() {
+            // Black background
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw walls and paths
+            for (let y = 0; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    if (maze[y][x] === 1) {
+                        // Draw wall
+                        ctx.fillStyle = '#333333';
+                        ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    } else {
+                        // Draw path (slightly lighter than background)
+                        ctx.fillStyle = '#111111';
+                        ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    }
+                }
+            }
+        }
+
+        // Draw the player
+        function drawPlayer() {
+            ctx.fillStyle = player.color;
+            ctx.fillRect(
+                player.x * CELL_SIZE + 1,
+                player.y * CELL_SIZE + 1,
+                player.size,
+                player.size
+            );
+        }
+
+        // Draw the goal
+        function drawGoal() {
+            ctx.fillStyle = goal.color;
+            ctx.fillRect(
+                goal.x * CELL_SIZE + 1,
+                goal.y * CELL_SIZE + 1,
+                goal.size,
+                goal.size
+            );
+        }
+
+        // Draw level indicator
+        function drawLevelIndicator() {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '24px Arial';
+            ctx.fillText('Level 3', canvas.width - 100, 30);
+        }
+
+
+        // Handle keyboard input (discrete movement like Snake)
+        document.addEventListener('keydown', (e) => {
+            switch(e.key.toLowerCase()) {
+                case 'w':
+                    movePlayer(0, -1);
+                    break;
+                case 's':
+                    movePlayer(0, 1);
+                    break;
+                case 'a':
+                    movePlayer(-1, 0);
+                    break;
+                case 'd':
+                    movePlayer(1, 0);
+                    break;
+            }
+        });
+
+        // Game loop
+        function gameLoop() {
+            drawMaze();
+            drawGoal();
+            drawLevelIndicator();
+            drawPlayer();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Restart game
+        function restartGame() {
+            player.x = 1;
+            player.y = 1;
+            gameOver = false;
+            winMessage.style.display = 'none';
+        }
+
+        // Start the game
+        gameLoop();
+    </script>
+</body>
+</html>
+
+
